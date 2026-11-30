@@ -14,10 +14,10 @@ and need `uv run pytest` and the goldens (`tests/test_regression.py`) to pass be
   defaults), built by `sh idl/build.sh` from the same slitdec.c. The adapter maps
   weight_mode 1 (gain, read noise) to model weights with pix_unc^2 = max(im,0)/gain +
   (RN/gain)^2 and b fixed: a zero pix_unc would make the variance fit return a = 0, i.e.
-  silently unweighted. It also zeroes the `margin - SLITDEC_EDGE` (= tilt shift) columns
-  per end and reports that in info[4], because mkslitf.pro expects slit_func_2d's
-  convention. `tests/test_idl.py` covers it; `idl/test_idl_interface.py` needs Nik's
-  test.sav (gitignored `*.sav`).
+  silently unweighted. It also zeroes the full margin (tilt shift + SLITDEC_EDGE) per end
+  and reports it in info[4], the same contract as Python and cr2res. mkslitf.pro
+  (30-Nov-26 or later) drops at least info[4] columns; slit_func_2d zeroed only the
+  shift. `tests/test_idl.py` covers it; `idl/test_idl_interface.py` needs Nik's test.sav (gitignored `*.sav`).
 - `docs/ox_notes.md`: Nik's working notes (SALT-HRS, REDUCE, penalty studies).
 
 ## slitdec_ox (November 2026)

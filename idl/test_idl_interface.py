@@ -91,7 +91,7 @@ def call(lib, ox=8, mux=(0.0, 0.0, 1.64e-4), muy=(1e-2, 0.0), maxiter=100, kappa
 
 
 def report(name, r, ref=None):
-    dx = int(d["idelta_x"])
+    dx = max(int(d["idelta_x"]), int(r["info"][4]))  # info[4]: the zeroed margin
     sl = slice(dx, int(d["nc"]) - dx)
     resid = (r["model"] - d["sf"])[:, sl][r["mask"][:, sl] > 0]
     s = (f"{name:34s} rc={r['rc']:2d} median sP={np.median(r['sp'][sl]):10.1f} "
@@ -119,7 +119,7 @@ assert np.allclose(r8["sp_fine"].reshape(-1, 8).mean(1)[5:-5], r8["sp"][5:-5]), 
 report("slitdec_ox ox=8 mu3_x=1.64e-4 mu1_y=1e-2", r8)
 report("slitdec_ox ox=16", r16, r8)
 i = r8["info"]
-print(f"  info: delta_x {i[4]:.0f}, damping x {i[7]:.3g}, resolution x {i[8]:.3f} px")
+print(f"  info: margin {i[4]:.0f}, damping x {i[7]:.3g}, resolution x {i[8]:.3f} px")
 for m in (1e-3, 1e-1):
     ry = call(lib, 8, muy=(m, 0.0))
     report(f"slitdec_ox ox=8, mu1_y={m:g}", ry, r8)

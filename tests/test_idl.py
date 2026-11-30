@@ -71,14 +71,14 @@ def test_rejects_bad_arguments(lib, bad):
     assert call(lib, im, ycen, sc, **bad)["rc"] == -1
 
 
-def test_same_as_python_with_reduce_edges(lib):
+def test_same_as_python_with_margin_zeroed(lib):
     im, ycen, sc = swath(2e5)
     r = call(lib, im, ycen, sc)
     p = python(im, ycen, sc)
     assert r["rc"] == 0
     m = p["margin"]
     edge = int(r["info"][4])
-    assert edge == m - 2 == int(np.ceil(1.5 / NR * (NR - YLL + 1)))
+    assert edge == m == int(np.ceil(1.5 / NR * (NR - YLL + 1))) + 2
     assert np.all(r["sp"][:edge] == 0) and np.all(r["sp"][NC - edge:] == 0)
     assert np.all(r["sp_fine"][:edge * OX] == 0) and np.all(r["unc"][NC - edge:] == 0)
     s = slice(edge, NC - edge)
