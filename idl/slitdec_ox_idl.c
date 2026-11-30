@@ -47,10 +47,10 @@
  *                                             ny = (nrows+1)*osample + 1
  *  25  unc         double [ncols]           OUTPUT spectrum uncertainty
  *  26  info        double [11]              OUTPUT: 0 success, 1 last sP change,
- *                                             2 status, 3 iterations, 4 delta_x (columns
+ *                                             2 status, 3 iterations, 4 margin (columns
  *                                             at each swath edge that are set to 0: the
- *                                             largest slit-image shift; slitdec's own
- *                                             margin is SLITDEC_EDGE more),
+ *                                             largest slit-image shift + SLITDEC_EDGE,
+ *                                             slitdec's own margin),
  *                                             5 dropped zeta entries, 6 sP band width,
  *                                             7 damping ratio x, 8 resolution x [px],
  *                                             9 damping ratio y, 10 resolution y [px]
@@ -214,11 +214,12 @@ int REDUCE_DLL slit_func_ox(int argc, void *argv[])
                   osample_x, mu_x, 3, mu_y, 2, y_lower_lim, sP_fine,
                   0, 1, 0, NULL, NULL);
 
-    /* slitdec returns the swath ends as solved and reports a margin. REDUCE (mkslitf.pro)
-       expects the columns within the largest slit-image shift set to 0 and that shift in
-       info[4], as slitdec_ox and slit_func_2d did.                                  */
+    /* slitdec returns the swath ends as solved and reports a margin (largest slit-image
+       shift + SLITDEC_EDGE) that callers must not use. Set those columns to 0 and keep the
+       margin in info[4]: mkslitf.pro drops at least info[4] columns at each swath end.
+       (slit_func_2d and the old slitdec_ox zeroed only the shift.)                   */
     {
-        const int edge = (int)info[4] - SLITDEC_EDGE;
+        const int edge = (int)info[4];
         for (x = 0; x < ncols; x++)
             if (x < edge || x >= ncols - edge)
             {
@@ -226,7 +227,6 @@ int REDUCE_DLL slit_func_ox(int argc, void *argv[])
                 for (k = 0; k < osample_x; k++)
                     sP_fine[x * osample_x + k] = 0.0;
             }
-        info[4] = edge;
     }
 
     for (k = 0; k < NINFO; k++)

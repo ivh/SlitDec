@@ -28,9 +28,11 @@ iret = CALL_EXTERNAL(lib, 'slit_func_ox', ncols, nrows, osample, osample_x, im, 
 
 Compared with REDUCE's `slit_func_2d`, `lambda_sP` and `lambda_sF` are replaced by the
 `mu` penalties, and `delta_x` (returned in `info[4]`), `sP_old` and the scratch arrays
-are gone. As with `slit_func_2d`, the `delta_x` columns at each swath end (the largest
-slit-image shift) come back as 0. `weight_mode = 1` gives optimal-extraction weights, with
-the variance model/gain + (read_noise/gain)² taken from the current model. In
+are gone. The margin columns at each swath end (the largest slit-image shift + 2, the
+columns slitdec does not trust) come back as 0, and `info[4]` holds the margin.
+`slit_func_2d` zeroed only the shift; `mkslitf.pro` (30-Nov-26 or later) drops at least
+`info[4]` columns, so it works with both. `weight_mode = 1` gives optimal-extraction
+weights, with the variance model/gain + (read_noise/gain)² taken from the current model. In
 `mkslitf.pro` the call is selected with a structure that must hold every parameter (gain
 and read noise come from its `GAIN` and `READN` keywords):
 
@@ -48,7 +50,7 @@ reference point: slitdec evaluates the slit curvature at the centre of each y-su
 
 - `tests/test_idl.py` (part of `uv run pytest`): builds the library and calls it the way
   `CALL_EXTERNAL` does on synthetic swaths: argument checks, agreement with the Python
-  package, REDUCE edge convention, weights.
+  package, margin columns zeroed, weights.
 - `idl/test_idl_interface.py [test.sav] [reference_lib.so ...]`: the same on the swath that
   `mkslitf.pro` saves, compared with REDUCE libraries.
 - `idl_test_ox.pro`: the same from inside IDL (`idl -e "idl_test_ox"`).
