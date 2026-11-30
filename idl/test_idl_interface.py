@@ -91,8 +91,10 @@ def call(lib, ox=8, mux=(0.0, 0.0, 1.64e-4), muy=(1e-2, 0.0), maxiter=100, kappa
 
 
 def report(name, r, ref=None):
-    # info[4]: the zeroed margin; REDUCE's slit_func_2d returns no info
-    dx = max(int(d["idelta_x"]), int(r["info"][4]) if "info" in r else 0)
+    # info[4]: the zeroed margin; REDUCE's slit_func_2d returns no info. Skip the margin
+    # of the reference too, or its zeroed columns give 0/0 in rms(sP/ref-1).
+    dx = max([int(d["idelta_x"])] + [int(x["info"][4]) for x in (r, ref)
+                                     if x is not None and "info" in x])
     sl = slice(dx, int(d["nc"]) - dx)
     resid = (r["model"] - d["sf"])[:, sl][r["mask"][:, sl] > 0]
     s = (f"{name:34s} rc={r['rc']:2d} median sP={np.median(r['sp'][sl]):10.1f} "
