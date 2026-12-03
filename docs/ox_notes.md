@@ -1,7 +1,7 @@
 # slitdec_ox: slitdec with oversampling in x and y
 
 > Nik Piskunov's working notes from the slitdec_ox repository (up to d27f846, Nov 2026),
-> merged into SlitDec. Names used below have since changed: `slitdec_ox.c` /
+> merged into SlitDec; continued here from 30-Nov-26. Names used below have since changed: `slitdec_ox.c` /
 > `slitdec_ox2()` are `slitdec/slitdec.c` / `slitdec()`, `pyslitdec_ox` is the `slitdec` Python package,
 > the IDL wrapper is in `idl/`, and `slitdec_ox_t_offset` is gone (the tilt is always
 > evaluated at the subpixel centre). The reference documentation is
@@ -80,9 +80,9 @@ shifts by 1.6 % on test.sav), osample_x < 1 or maxiter < 1 return -1 with a mess
 Gone compared with REDUCE's slit_func_2d: lambda_sP and lambda_sF (replaced by mu_x,
 mu_y; lambda_sL is not reachable from IDL), delta_x (computed inside and returned in
 info[4]: columns set to 0 at each swath edge), sP_old and the seven scratch arrays.
-mkslitf.pro still needs its own delta_x to widen and overlap the swaths; it checks
-info[4] <= its idelta_x. The tilt reference point (t_offset) is fixed at the subpixel
-centre; tests set the library global `slitdec_ox_t_offset` directly.
+mkslitf.pro still needs its own delta_x to widen and overlap the swaths; since 30-Nov-26
+it drops max(its idelta_x, info[4]) columns at each swath end (before, it stopped when
+info[4] was larger). The tilt reference point (t_offset) is fixed at the subpixel centre.
 
 mkslitf.pro (local copy in ~/Instruments/SALT-HRS, with local hamspec.pro and
 getspec.pro that pass it on) takes `SLITDEC_OX={LIBRARY, OSAMPLE_X, MU1_X, MU2_X,
@@ -103,6 +103,35 @@ obtained from slitdec_ox2's legacy path) slit_func_ox reproduces reduce.so.darwi
 to 1e-9 rel. in sP, |dsL| 3e-8, identical mask. With ox 8 the sP differs from both by
 2.9 % rms: ~1e-3 in the continuum, up to a few % on steep line flanks, i.e. the
 linear-interpolation line bias above.
+
+**SlitDec (30-Nov-26).** `slit_func_ox` is now built from SlitDec's `slitdec/slitdec.c`
+(`idl/build.sh`; same 27 arguments). Changes against the slitdec_ox library above:
+- Edges: the wrapper zeroes the full margin (largest shift + SLITDEC_EDGE = 2) and returns
+  it in info[4], as Python and cr2res do (ivh/SlitDec#2). Overlapping swaths of noise-free
+  simulated SALT-HRS frames (574 pairs, ox 8), differenced column by column from the first
+  non-zero column d: tilted slit 2.3e-3 / 2.5e-4 / 1-2e-4 at d = 0 / 1 / 2, floor 5e-5 from
+  d = 3; vertical slit 4e-5 at d = 0, a ripple peaking at 1.9e-4 at d = 3, floor 2e-5
+  from d = 5. So 2 extra columns remove the tilted-slit edge error, not the untilted
+  ripple, which is far below photon noise. In full extractions the 2 extra columns per
+  order end carry errors up to 2.6e-3 (tilted) / 4.6e-4 (vertical) against 2.7e-4 /
+  1.2e-4 rms inside; elsewhere sP changes by ~1e-6 (at most 4e-4), because mkslitf
+  extends each swath by the previous swath's dropped width.
+- Weights: model weights 1/(a model + b) with b = (RN/gain)^2 fixed and a fitted to
+  pix_unc^2 = max(im,0)/gain + b; differs from the exact weights by 3e-6 rms.
+- t_offset: accepted at the subpixel centre (no compile switch), so osample_x = 1 matches
+  reduce.so only after a line shift of -c1/(2 osample). The slitdec_ox library above
+  already defaulted to the centre, so SALT-HRS spectra do not move.
+- ~/IDL/REDUCE: the Makefile builds slit_func_ox from ~/Slit_func/SlitDec into reduce.so,
+  with `-Dslitdec=slitdec_sd -Dslitdec_margin=slitdec_sd_margin` because the old
+  ~/Slit_func/slitdec.c (slit_func_2d) also defines slitdec(). mkslitf.pro there uses
+  reduce.so when SLITDEC_OX has no LIBRARY tag. The ox path through reduce.so equals
+  `idl/build.sh`'s library bit for bit; slit_func_2d is unchanged.
+
+**Swath-merge weights (27-Nov-26, after ivh/cr2rep 598f5cf).** mkslitf.pro gave the
+outermost kept column of a swath a non-zero weight. Now: weight 0 up to and including
+column dx; in later swaths a linear ramp from 0 at dx to 1 at the previous swath's last
+kept column, then 1. Fixed in ~/Instruments/SALT-HRS, ~/IDL/REDUCE and the HARPS
+swath_dump copy.
 
 **IDL 9.3** (`idl -e "idl_test_ox"`): slit_func_ox works from IDL; mean of sP_fine = sP
 exactly; mu1_y 1e-3 / 1e-2 / 1e-1 (resolution 0.10 / 0.31 / 0.99 px) change sP by
@@ -158,6 +187,29 @@ curv_x from the tilt file). On a science frame the new tilt changes sP by 1.6e-4
 changes the 20 % shallower cores of the deep telluric lines, so these are not caused by
 the tilt.
 
+Verified on the LFC (27-Nov-26, ~/Instruments/SALT-HRS/LFC/slitdec_ox): new keyword
+CURV_POLY (column degree of c2, default 1). In HIGH STABILITY mode c2 rises steeply over
+the first ~1500 columns; POLY=3, CURV_POLY=3, ORDER_POLY=3 halves the systematic error
+of the linear c2 (0.04 -> 0.02 px fibre 0, 0.08-0.12 -> 0.04-0.12 px fibre 1, at the
+outermost rows). For the noisier ThAr the default terms are best. Gaussian centroids of
+single lines row by row agree with the block cross-correlation to 0.01-0.03 px (fibre 0,
+ThAr) and 0.02-0.06 px (fibre 1); slicer steps up to 0.10 / 0.17 / 0.2 px are not
+modelled. Maps from frames of 6 and 7 Nov agree to 0.007-0.010 px rms at dy = +-12.
+Median comb FWHM 3.12 px without tilt, 2.51 px with; ThAr 4-5 px (reduce.so, no tilt)
+-> 2.1-2.8 px. The two modes need separate maps (LFC: HIGH STABILITY, 65 traces;
+science ThAr: HIGH RESOLUTION, 32 orders).
+
+**LFC and ThAr extraction (27/30-Nov-26).** 16 full-band comb frames and the July ThAr,
+SF_SMOOTH 2, OSAMPLE 10, swath 400, ox 8, mu3_x 1.64e-4, mu1_y 1e-2, no weights, no
+scattered-light subtraction. Uncertainties follow photon noise (sigma/sqrt(flux) = 1.01);
+lines near swath joins behave like the others. Comb mode intensities change by factors
+0.3-3 between exposures (real). LFC master bias: salt_hrs_red.bias.fits is the sum of 11
+frames (reduce.pro now divides); gain 2.301 e-/ADU, read noise 3.6 e-. Re-extracted with
+SlitDec on 30-Nov-26: median |new/old - 1| 2-5e-5, no line shift, FWHM unchanged, 2 more
+zero columns per trace end. In faint traces (below ~25) a few 50-column blocks differ by
+up to 3x between the two (54 of 4833 in R202511070024); plain row sums favour the new
+one 34:20, but neither is reliable there.
+
 **Weights (synthetic, Gaussian slit sigma 4 rows in 40, tilt -0.15, RN 5 e-, 30 noise
 realisations).** Model weights reach the optimal-extraction (Horne) limit: noise 0.0253
 vs 0.0248 at 2000 e- per column, 0.0877 vs 0.0874 at 300, 0.0060 vs 0.0058 at 30000;
@@ -207,13 +259,14 @@ objective next step.
 - Slicer steps: per-row offsets (slitdeltas in slitdec_ox2) are not passed from IDL yet;
   get_shear returns them (ROW_OFFSETS) per block. In simulation the SALT-HRS steps
   (0.3 px peak to peak) shift slitdec_ox lines by only +0.005 px when not modelled.
-- mkslitf.pro: the first and last swath of an order copy the delta_x edge columns that
-  slitdec_ox sets to 0 (blz starts/ends with zeros, as with reduce.so). Since 26-Nov-26
+- mkslitf.pro: the first and last swath of an order copy the edge columns that
+  slitdec_ox sets to 0 (blz starts/ends with zeros, as with reduce.so); since 30-Nov-26
+  that is the full margin (shift + 2). Since 26-Nov-26
   delta_x comes from the tilt only: slitdec forced delta_x = 1 whenever the spectrum was
   smoothed, slitdec_ox inherited it (kx > 0), but its sP band is sized for the penalty
   separately. With a vertical slit every order now keeps its first and last column
-  (HARPS simulator: all 71 orders had 0 at both ends). A tilted slit still loses
-  delta_x columns at the order ends, as in REDUCE.
+  (HARPS simulator: all 71 orders had 0 at both ends). This held until 30-Nov-26; with
+  the full margin every order loses at least 2 columns per end again.
 - Memory: the zeta list holds ≈ (osample+1)(osample_x+1) entries per pixel
   (≈ 90 MB for a 500 × 136 swath at 8/8; the list length is now counted exactly).
 - Speed: no flat fast path for osample_x > 1; 5× (ox 8) to 10× (ox 16) slower than
